@@ -71,8 +71,22 @@
       diaPintado = hoy;
     }
     var h = d.getHours(), n = CONFIG.noche;
-    document.body.className = (h >= n[0] || h < n[1]) ? "noche" : "";
+    var noche = h >= n[0] || h < n[1];
+    if (noche !== document.body.classList.contains("noche")) document.body.classList.toggle("noche");
     if (h === CONFIG.recargaHora && d.getMinutes() === 0 && d.getSeconds() < 2 && Date.now() - arranque > 2 * MIN) location.reload();
+  }
+
+  /* ---------------- modo claro / oscuro ---------------- */
+  // Se guarda en «seminarium.tema» («claro»/«oscuro»), la misma clave que Seminarium y Liturgia. Sin elegir: oscuro.
+  function tema() { try { return localStorage.getItem("seminarium.tema") === "claro" ? "claro" : "oscuro"; } catch (e) { return "oscuro"; } }
+  function aplicarTema(t) {
+    if ((t === "claro") !== document.body.classList.contains("claro")) document.body.classList.toggle("claro");
+    $("btn-tema").setAttribute("aria-label", t === "claro" ? "Cambiar a modo oscuro" : "Cambiar a modo claro");
+  }
+  function cambiarTema() {
+    var t = tema() === "claro" ? "oscuro" : "claro";
+    try { localStorage.setItem("seminarium.tema", t); } catch (e) { /* nada */ }
+    aplicarTema(t);
   }
 
   /* ---------------- tiempo (Open-Meteo) ---------------- */
@@ -288,6 +302,8 @@
   }
 
   /* ---------------- arranque ---------------- */
+  aplicarTema(tema());
+  $("btn-tema").addEventListener("click", cambiarTema);
   pintarReloj();
   setInterval(pintarReloj, 1000);
   cargarTiempo(); setInterval(cargarTiempo, CONFIG.cadaTiempo);

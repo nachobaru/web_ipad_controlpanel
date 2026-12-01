@@ -12,6 +12,9 @@ Enseña, sin tocar nada:
 - **Lavadoras**: libre, cuánto le queda y de quién es, terminada o «Ropa dentro». Mismas máquinas
   (`../app_seminarium/lavadoras-datos.js`) y misma hoja de Google que el módulo Lavadoras de Seminarium.
 
+El botón de arriba a la izquierda (sol/luna) cambia entre modo oscuro y claro; se recuerda en el iPad
+(clave `seminarium.tema`, la misma que Seminarium y Liturgia).
+
 Se actualiza solo (lavadoras cada 30 s, tiempo cada 15 min, liturgia cada 30 min y al cambiar de día), de
 23:00 a 7:00 se atenúa, y a las 4:00 se recarga para coger mejoras. Sin conexión enseña lo último que recibió.
 

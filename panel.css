@@ -9,7 +9,7 @@ body { background: #17110f; color: #efe6da; font: 16px/1.35 -apple-system, "Helv
 .serif { font-family: "EB Garamond", Georgia, serif; }
 
 .panel { display: -webkit-box; display: -webkit-flex; display: flex; height: 100%; padding: 18px 18px 30px; box-sizing: border-box; }
-.izq { width: 40%; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; margin-right: 16px; }
+.izq { position: relative; width: 40%; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; margin-right: 16px; }
 .der { -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; min-width: 0; }
 
 .caja { background: #221a17; border: 1px solid #3a2e28; border-radius: 16px; padding: 14px 18px; box-sizing: border-box; }
@@ -85,6 +85,42 @@ body { background: #17110f; color: #efe6da; font: 16px/1.35 -apple-system, "Helv
 @keyframes girar { to { transform: rotate(360deg); } }
 
 .pie { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 11px; color: #6f6157; }
+
+/* ---- botón de modo claro/oscuro (arriba a la izquierda) ---- */
+.btn-tema { position: absolute; top: -8px; left: -8px; z-index: 2; width: 44px; height: 44px; padding: 0; border: 0;
+  border-radius: 50%; background: transparent; cursor: pointer; opacity: .55; -webkit-appearance: none; }
+.btn-tema svg { width: 24px; height: 24px; fill: none; stroke: #e6cf95; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn-tema .luna { display: none; }   /* en oscuro se ve el sol: «pasar a claro» */
+body.claro .btn-tema .sol { display: none; }
+body.claro .btn-tema .luna { display: inline; }
+body.claro .btn-tema svg { stroke: #7b1e2b; }
+
+/* ---- modo claro (los colores de Seminarium en claro) ---- */
+body.claro { background: #f7f2e8; color: #2a2420; }
+body.claro .caja { background: #fffdf9; border-color: #e7dccb; box-shadow: 0 1px 2px rgba(60,40,20,.06), 0 6px 18px rgba(60,40,20,.07); }
+body.claro .vacio, body.claro .etq, body.claro .liturgia .sub, body.claro .lb p span, body.claro .lb .n,
+body.claro .liturgia .aviso, body.claro .ahora .desc, body.claro .horas small, body.claro .dias small,
+body.claro .dias div .t i, body.claro .lav .det, body.claro .hora .seg { color: #7b6f64; }
+body.claro .hora { color: #2a2420; }
+body.claro .fecha { color: #7b1e2b; }
+body.claro .ahora .desc b { color: #2a2420; }
+body.claro .horas div { background: #f3ece0; }
+body.claro .horas em, body.claro .dias em { color: #2f6ea8; }
+body.claro .dias div { border-top-color: #e7dccb; }
+body.claro .liturgia h2 { color: #7b1e2b; }
+body.claro .lb h3 { color: #6b5116; border-bottom-color: #e7dccb; }
+body.claro .liturgia.c-blanco { border-top-color: #d9ccaa; }
+body.claro .lav.libre .estado { color: #2e7d43; }
+body.claro .lav.en_marcha .estado { color: #8a6516; }
+body.claro .lav.terminada .estado { color: #2f6ea8; }
+body.claro .lav.ropa_dentro { background: #fbe9e7; border-color: #b3322f; }
+body.claro .lav.ropa_dentro .estado { color: #b3322f; }
+body.claro .anillo-fondo { stroke: #e7dccb; }
+body.claro .anillo { stroke: #b48a3c; }
+body.claro .libre .anillo { stroke: #2e7d43; } body.claro .terminada .anillo { stroke: #2f6ea8; } body.claro .ropa_dentro .anillo { stroke: #b3322f; }
+body.claro .tambor-ico { stroke: #7b6f64; }
+body.claro .tambor circle[fill] { fill: #7b6f64; }
+body.claro .pie { color: #a39686; }
 
 /* De noche el panel se atenúa para no deslumbrar en el pasillo (la clase la pone panel.js). */
 body.noche .panel, body.noche .pie { opacity: .45; }
