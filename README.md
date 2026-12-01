@@ -18,6 +18,11 @@ Enseña:
   Seminarium, solo quien la puso puede darla por acabada o corregirla (botones «Soy …»). El iPad no recuerda
   quién eres porque lo usa todo el mundo; sí recuerda la última duración. La ventana se cierra sola al minuto.
 
+**Modo estudio** (botón del cronómetro, arriba a la derecha de la hora): temporizador pomodoro a pantalla completa.
+25 min de estudio, 5 de descanso y uno largo de 15 cada 4 pomodoros, todo ajustable en «Ajustes». Al acabar cada
+fase suena un aviso (no suena con el interruptor de silencio del iPad puesto), la pantalla destella y empieza sola
+la siguiente. Se guarda en el iPad: si se recarga, sigue donde iba. «Salir» lo pausa.
+
 El botón de arriba a la izquierda (sol/luna) cambia entre modo oscuro y claro; se recuerda en el iPad
 (clave `seminarium.tema`, la misma que Seminarium y Liturgia).
 

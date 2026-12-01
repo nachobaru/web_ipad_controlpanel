@@ -142,6 +142,59 @@ body.claro .btn-tema .sol { display: none; }
 body.claro .btn-tema .luna { display: inline; }
 body.claro .btn-tema svg { stroke: #7b1e2b; }
 
+/* ---- botón del modo estudio (arriba a la derecha de la columna del reloj) ---- */
+.btn-estudio { position: absolute; top: -8px; right: -8px; z-index: 2; width: 44px; height: 44px; padding: 0; border: 0;
+  border-radius: 50%; background: transparent; cursor: pointer; opacity: .55; -webkit-appearance: none; }
+.btn-estudio svg { width: 24px; height: 24px; fill: none; stroke: #e6cf95; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+body.claro .btn-estudio svg { stroke: #7b1e2b; }
+
+/* ---- modo estudio (pantalla completa encima del panel) ---- */
+.estudio { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; background: #17110f; padding: 18px 24px;
+  box-sizing: border-box; -webkit-transition: background .4s; transition: background .4s; }
+.estudio.destello { background: #3b2a12; }
+.est-cab { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+.est-titulo { font: 600 26px "EB Garamond", Georgia, serif; color: #e6cf95; }
+.est-hora { -webkit-flex: 1; flex: 1; text-align: right; margin-right: 16px; font: 600 26px "EB Garamond", Georgia, serif; color: #b3a493; }
+.est-cuerpo { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; height: 90%; }
+.est-reloj { position: relative; width: 460px; height: 460px; -webkit-flex: none; flex: none; margin-right: 36px; }
+.est-reloj svg { width: 100%; height: 100%; }
+.pf { fill: none; stroke: #2b211d; stroke-width: 16; }
+.pa { fill: none; stroke: #c9566a; stroke-width: 16; stroke-linecap: round; -webkit-transition: stroke-dasharray .25s; }
+.f-corto .pa, .f-largo .pa { stroke: #8fcf9c; }
+.est-dentro { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: -webkit-flex; display: flex;
+  -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; text-align: center; }
+.est-fase { font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #f0c9cf; }
+.f-corto .est-fase, .f-largo .est-fase { color: #8fcf9c; }
+.est-t { font: 600 120px/1.05 "EB Garamond", Georgia, serif; color: #fff; }
+.est-estado { font-size: 17px; color: #b3a493; }
+.est-lado { -webkit-flex: 1; flex: 1; min-width: 0; }
+.est-puntos i { display: inline-block; width: 22px; height: 22px; border-radius: 50%; margin-right: 10px; border: 2px solid #7b6f64; box-sizing: border-box; }
+.est-puntos i.hecho { background: #c9566a; border-color: #c9566a; }
+.est-puntos i.ahora { border-color: #c9566a; }
+.est-cuenta { margin: 8px 0 4px; color: #b3a493; font-size: 17px; }
+.btn.grande { height: 64px; padding: 0 44px; border-radius: 32px; font-size: 24px; }
+.est-nota { margin: 18px 0 0; color: #7b6f64; font-size: 15px; line-height: 1.45; }
+.est-ajustes { margin-top: 14px; }
+.aj { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 6px 0; border-top: 1px solid #3a2e28; }
+.aj span { -webkit-flex: 1; flex: 1; font-size: 17px; }
+.aj b { width: 84px; text-align: center; font-size: 19px; font-weight: 600; }
+.aj button { width: 48px; height: 44px; border: 1px solid #3a2e28; border-radius: 12px; background: #2b211d; color: #efe6da;
+  font-size: 24px; -webkit-appearance: none; cursor: pointer; }
+body.claro .estudio { background: #f7f2e8; }
+body.claro .estudio.destello { background: #f3dfb0; }
+body.claro .est-titulo { color: #7b1e2b; }
+body.claro .est-hora, body.claro .est-estado, body.claro .est-cuenta { color: #7b6f64; }
+body.claro .pf { stroke: #e7dccb; }
+body.claro .pa { stroke: #7b1e2b; }
+body.claro .f-corto .pa, body.claro .f-largo .pa { stroke: #2e7d43; }
+body.claro .est-fase { color: #7b1e2b; }
+body.claro .f-corto .est-fase, body.claro .f-largo .est-fase { color: #2e7d43; }
+body.claro .est-t { color: #2a2420; }
+body.claro .est-puntos i.hecho { background: #7b1e2b; border-color: #7b1e2b; }
+body.claro .est-puntos i.ahora { border-color: #7b1e2b; }
+body.claro .aj { border-top-color: #e7dccb; }
+body.claro .aj button { background: #f3ece0; border-color: #e7dccb; color: #2a2420; }
+
 /* ---- modo claro (los colores de Seminarium en claro) ---- */
 body.claro { background: #f7f2e8; color: #2a2420; }
 body.claro .caja { background: #fffdf9; border-color: #e7dccb; box-shadow: 0 1px 2px rgba(60,40,20,.06), 0 6px 18px rgba(60,40,20,.07); }
@@ -196,4 +249,8 @@ body.noche .panel, body.noche .pie { opacity: .45; }
   .hora { font-size: 112px; }
   .reloj { padding-bottom: 8px; }
   .dias { display: none; }
+  .est-cuerpo { -webkit-flex-direction: column; flex-direction: column; -webkit-justify-content: center; justify-content: center; }
+  .est-reloj { margin: 0 auto 24px; }
+  .est-lado { -webkit-flex: none; flex: none; width: 100%; text-align: center; }
+  .est-lado .botones { -webkit-justify-content: center; justify-content: center; }
 }

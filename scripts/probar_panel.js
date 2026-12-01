@@ -42,6 +42,21 @@ prueba("semana de la hoja: el domingo anterior", () => {
 });
 prueba("duración en texto", () => { assert.strictEqual(P.duracion(80), "1 h 20 min"); assert.strictEqual(P.duracion(45), "45 min"); });
 
+prueba("pomodoro: estudio → descanso → estudio, y descanso largo cada 4", () => {
+  const cfg = { estudio: 25, corto: 5, largo: 15, cada: 4 };
+  let e = P.avanzarPomodoro({ fase: "estudio", hechos: 0, fin: 1000 }, cfg, 999);
+  assert.strictEqual(e.cambios, 0);
+  e = P.avanzarPomodoro({ fase: "estudio", hechos: 0, fin: 1000 }, cfg, 1000);
+  assert.deepStrictEqual([e.fase, e.hechos, e.fin], ["corto", 1, 1000 + 5 * MIN]);
+  e = P.avanzarPomodoro({ fase: "corto", hechos: 1, fin: 1000 }, cfg, 2000);
+  assert.deepStrictEqual([e.fase, e.hechos], ["estudio", 1]);
+  e = P.avanzarPomodoro({ fase: "estudio", hechos: 3, fin: 1000 }, cfg, 1000);
+  assert.deepStrictEqual([e.fase, e.hechos, e.fin], ["largo", 4, 1000 + 15 * MIN]);
+  // Si el iPad estuvo dormido, se ponen al día todas las fases que acabaron.
+  e = P.avanzarPomodoro({ fase: "estudio", hechos: 0, fin: 0 + 1 }, cfg, 1 + 5 * MIN + 1);
+  assert.deepStrictEqual([e.fase, e.hechos, e.cambios], ["estudio", 1, 2]);
+});
+
 prueba("la versión coincide en panel.js, version.json e index.html", () => {
   const v = /var VERSION = "([^"]+)"/.exec(fs.readFileSync(path.join(raiz, "panel.js"), "utf8"))[1];
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(raiz, "version.json"), "utf8")).version, v, "version.json");

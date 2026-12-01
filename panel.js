@@ -16,7 +16,7 @@
      scripts/probar_panel.js). Las apps de la pantalla de inicio de iOS 10 guardan la página en su caché y no
      ven los cambios; por eso el panel mira version.json y, si hay una nueva, se abre otra vez con ?v=… (una
      dirección nueva que la caché no tiene). */
-  var VERSION = "5";
+  var VERSION = "6";
 
   var CONFIG = {
     lugar: "Oviedo", latitud: 43.3619, longitud: -5.8494,
@@ -87,6 +87,7 @@
   function recargar(v) { location.replace(location.pathname + "?v=" + encodeURIComponent(v) + "&t=" + Date.now()); }
   function mirarVersion() {
     if (ficha && ficha.id) return;   // no cortar a quien está poniendo una lavadora
+    if (pomo && pomo.activo) return; // ni a quien está estudiando (al recargar, el sonido necesitaría otro toque)
     pedir("version.json?t=" + Date.now(), function (j) {
       if (j && j.version && String(j.version) !== VERSION && Date.now() - arranque > 20000) recargar(j.version);
     });
@@ -473,15 +474,177 @@
     pintarFicha();
   }
 
+
+  /* ---------------- modo estudio (pomodoro) ----------------
+     Botón del reloj (arriba a la derecha de la columna izquierda). Estudio 25 min, descanso 5, y cada 4
+     pomodoros un descanso largo de 15; todo ajustable. Al acabar cada fase suena un aviso, la pantalla
+     destella y empieza sola la siguiente. Se guarda en el iPad (si se recarga, sigue donde iba). */
+  var POMO_DEF = { estudio: 25, corto: 5, largo: 15, cada: 4 };
+  var FASES = { estudio: "Estudio", corto: "Descanso", largo: "Descanso largo" };
+
+  // Pura (se prueba en Node): el estado después de que pasen las fases que hayan acabado hasta «ahora».
+  // est: { fase, hechos (pomodoros terminados), fin (ms, si corre), resto (ms, si está en pausa) }
+  function avanzarPomodoro(est, cfg, ahora) {
+    var e = { fase: est.fase, hechos: est.hechos, fin: est.fin, resto: est.resto }, cambios = 0;
+    while (e.fin && e.fin <= ahora && cambios < 50) {
+      var antes = e.fin;
+      if (e.fase === "estudio") { e.hechos++; e.fase = e.hechos % cfg.cada === 0 ? "largo" : "corto"; }
+      else e.fase = "estudio";
+      e.fin = antes + cfg[e.fase] * MIN;
+      cambios++;
+    }
+    e.cambios = cambios;
+    return e;
+  }
+
+  var pomo = null;
+  function cargarPomo() {
+    var p = leer("estudio") || {};
+    var cfg = p.cfg || {};
+    pomo = {
+      activo: !!p.activo,
+      cfg: { estudio: cfg.estudio || POMO_DEF.estudio, corto: cfg.corto || POMO_DEF.corto, largo: cfg.largo || POMO_DEF.largo, cada: cfg.cada || POMO_DEF.cada },
+      fase: p.fase || "estudio", hechos: p.hechos || 0, fin: p.fin || null,
+      resto: p.resto || null, ajustes: false, destello: 0
+    };
+    if (!pomo.fin && !pomo.resto) pomo.resto = pomo.cfg[pomo.fase] * MIN;
+  }
+  function guardarPomo() {
+    guardar("estudio", { activo: pomo.activo, cfg: pomo.cfg, fase: pomo.fase, hechos: pomo.hechos, fin: pomo.fin, resto: pomo.resto });
+  }
+
+  /* Sonido: Safari de iOS solo deja sonar audio después de un toque, así que se «desbloquea» al tocar
+     cualquier botón del modo estudio. Con el interruptor de silencio del iPad puesto no suena. */
+  var audio = null;
+  function desbloquearAudio() {
+    if (audio) return;
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      audio = new Ctx();
+      var b = audio.createBuffer(1, 1, 22050), s = audio.createBufferSource();
+      s.buffer = b; s.connect(audio.destination); s.start ? s.start(0) : s.noteOn(0);
+    } catch (e) { audio = null; }
+  }
+  function pitar(fase) {
+    if (!audio) return;
+    // Tres notas: subiendo al empezar a estudiar, bajando al empezar el descanso.
+    var notas = fase === "estudio" ? [523, 659, 784] : [784, 659, 523];
+    for (var i = 0; i < notas.length; i++) {
+      var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.32;
+      o.type = "sine"; o.frequency.value = notas[i];
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.5, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(g); g.connect(audio.destination);
+      if (o.start) { o.start(t); o.stop(t + 0.3); } else { o.noteOn(t); o.noteOff(t + 0.3); }
+    }
+  }
+
+  function restante() { return pomo.fin ? Math.max(0, pomo.fin - Date.now()) : pomo.resto; }
+  function mmss(ms) { var s = Math.ceil(ms / 1000), m = Math.floor(s / 60); return m + ":" + dos(s % 60); }
+
+  function tickPomo() {
+    if (!pomo || !pomo.activo) return;
+    if (pomo.fin) {
+      var e = avanzarPomodoro(pomo, pomo.cfg, Date.now());
+      if (e.cambios) {
+        pomo.fase = e.fase; pomo.hechos = e.hechos; pomo.fin = e.fin;
+        guardarPomo(); pitar(pomo.fase); pomo.destello = Date.now();
+        pintarEstudio(); return;
+      }
+    }
+    var t = $("pomo-t");
+    if (!t) { pintarEstudio(); return; }
+    var r = restante(), total = pomo.cfg[pomo.fase] * MIN;
+    t.textContent = mmss(r);
+    var an = $("pomo-anillo");
+    if (an) an.setAttribute("stroke-dasharray", (ANILLO * (1 - r / total)).toFixed(1) + " " + ANILLO.toFixed(1));
+    $("pomo-hora").textContent = new Date().getHours() + ":" + dos(new Date().getMinutes());
+    var cuerpo = $("estudio");
+    var dest = pomo.destello && Date.now() - pomo.destello < 4000;
+    if (dest !== /destello/.test(cuerpo.className)) cuerpo.className = "estudio f-" + pomo.fase + (dest ? " destello" : "");
+  }
+  var ANILLO = 2 * Math.PI * 140;
+
+  function pintarEstudio() {
+    var caja = $("estudio");
+    if (!pomo.activo) { caja.style.display = "none"; caja.innerHTML = ""; return; }
+    var c = pomo.cfg, r = restante(), total = c[pomo.fase] * MIN, corre = !!pomo.fin, i;
+    var dest = pomo.destello && Date.now() - pomo.destello < 4000;
+    var puntos = "", enCiclo = pomo.hechos % c.cada;
+    for (i = 0; i < c.cada; i++) puntos += '<i class="' + (i < enCiclo ? "hecho" : i === enCiclo && pomo.fase === "estudio" ? "ahora" : "") + '"></i>';
+    var h = '<div class="est-cab"><span class="est-titulo">Modo estudio</span><span class="est-hora" id="pomo-hora"></span>'
+      + '<button type="button" class="btn" data-p="salir">Salir</button></div>'
+      + '<div class="est-cuerpo"><div class="est-reloj"><svg viewBox="0 0 320 320" aria-hidden="true">'
+      + '<circle class="pf" cx="160" cy="160" r="140"/><circle class="pa" id="pomo-anillo" cx="160" cy="160" r="140" transform="rotate(-90 160 160)"'
+      + ' stroke-dasharray="' + (ANILLO * (1 - r / total)).toFixed(1) + " " + ANILLO.toFixed(1) + '"/></svg>'
+      + '<div class="est-dentro"><div class="est-fase">' + FASES[pomo.fase] + '</div><div class="est-t" id="pomo-t">' + mmss(r) + "</div>"
+      + '<div class="est-estado">' + (corre ? "Acaba a las " + horaDe(pomo.fin) : "En pausa") + "</div></div></div>"
+      + '<div class="est-lado"><div class="est-puntos">' + puntos + '</div><p class="est-cuenta">' + pomo.hechos
+      + (pomo.hechos === 1 ? " pomodoro hecho" : " pomodoros hechos") + "</p>"
+      + '<div class="botones"><button type="button" class="btn primario grande" data-p="marcha">' + (corre ? "Pausa" : r < total ? "Seguir" : "Empezar") + "</button></div>"
+      + '<div class="botones"><button type="button" class="btn" data-p="saltar">Saltar fase</button><button type="button" class="btn" data-p="reiniciar">Reiniciar</button>'
+      + '<button type="button" class="btn" data-p="ajustes">' + (pomo.ajustes ? "Cerrar ajustes" : "Ajustes") + "</button></div>";
+    if (pomo.ajustes) {
+      h += '<div class="est-ajustes">' + filaAjuste("estudio", "Estudio", "min") + filaAjuste("corto", "Descanso", "min")
+        + filaAjuste("largo", "Descanso largo", "min") + filaAjuste("cada", "Descanso largo cada", "") + "</div>";
+    } else {
+      h += '<p class="est-nota">' + c.estudio + " min de estudio, " + c.corto + " de descanso y " + c.largo + " de descanso largo cada " + c.cada
+        + ". Al acabar cada fase suena un aviso y empieza la siguiente.</p>";
+    }
+    h += "</div></div>";
+    caja.className = "estudio f-" + pomo.fase + (dest ? " destello" : "");
+    caja.innerHTML = h;
+    caja.style.display = "block";
+    $("pomo-hora").textContent = new Date().getHours() + ":" + dos(new Date().getMinutes());
+  }
+  function filaAjuste(k, txt, ud) {
+    return '<div class="aj"><span>' + txt + '</span><button type="button" data-aj="' + k + '" data-d="-1">−</button><b>' + pomo.cfg[k]
+      + (ud ? " " + ud : "") + '</b><button type="button" data-aj="' + k + '" data-d="1">+</button></div>';
+  }
+
+  function tocarEstudio(ev) {
+    var b = cercano(ev.target, "button");
+    if (!b) return;
+    desbloquearAudio();
+    var p = b.getAttribute("data-p"), aj = b.getAttribute("data-aj"), c = pomo.cfg;
+    if (p === "salir") {   // salir pausa el temporizador; al volver sigue donde iba
+      if (pomo.fin) pomo.resto = restante();
+      pomo.fin = null; pomo.activo = false;
+    }
+    else if (p === "marcha") {
+      if (pomo.fin) { pomo.resto = restante(); pomo.fin = null; }
+      else { pomo.fin = Date.now() + (pomo.resto || c[pomo.fase] * MIN); pomo.resto = null; }
+    } else if (p === "saltar") {
+      var corria = !!pomo.fin;
+      if (pomo.fase === "estudio") { pomo.hechos++; pomo.fase = pomo.hechos % c.cada === 0 ? "largo" : "corto"; } else pomo.fase = "estudio";
+      if (corria) { pomo.fin = Date.now() + c[pomo.fase] * MIN; pomo.resto = null; } else pomo.resto = c[pomo.fase] * MIN;
+    } else if (p === "reiniciar") { pomo.fase = "estudio"; pomo.hechos = 0; pomo.fin = null; pomo.resto = c.estudio * MIN; }
+    else if (p === "ajustes") pomo.ajustes = !pomo.ajustes;
+    else if (aj) {
+      var lim = { estudio: [5, 90], corto: [1, 30], largo: [5, 60], cada: [2, 8] }[aj], paso = aj === "cada" ? 1 : aj === "corto" ? 1 : 5;
+      c[aj] = Math.max(lim[0], Math.min(lim[1], c[aj] + Number(b.getAttribute("data-d")) * paso));
+      if (!pomo.fin && aj === pomo.fase) pomo.resto = c[pomo.fase] * MIN;   // en pausa, la fase actual empieza con la duración nueva
+    }
+    guardarPomo(); pintarEstudio();
+  }
+  function abrirEstudio() { desbloquearAudio(); pomo.activo = true; guardarPomo(); pintarEstudio(); }
+
   /* En Node (scripts/probar_panel.js) solo se exportan las funciones, sin pantalla. */
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { estadoLavadora: estadoLavadora, fechaLocal: fechaLocal, domingoDe: domingoDe, wmo: wmo, duracion: duracion };
+    module.exports = { avanzarPomodoro: avanzarPomodoro, estadoLavadora: estadoLavadora, fechaLocal: fechaLocal, domingoDe: domingoDe, wmo: wmo, duracion: duracion };
     return;
   }
 
   /* ---------------- arranque ---------------- */
   aplicarTema(tema());
   $("btn-tema").addEventListener("click", cambiarTema);
+  cargarPomo();
+  $("btn-estudio").addEventListener("click", abrirEstudio);
+  $("estudio").addEventListener("click", tocarEstudio);
+  pintarEstudio();
+  setInterval(tickPomo, 250);
   pintarReloj();
   setInterval(pintarReloj, 1000);
   cargarTiempo(); setInterval(cargarTiempo, CONFIG.cadaTiempo);
