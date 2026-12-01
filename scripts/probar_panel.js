@@ -42,5 +42,12 @@ prueba("semana de la hoja: el domingo anterior", () => {
 });
 prueba("duración en texto", () => { assert.strictEqual(P.duracion(80), "1 h 20 min"); assert.strictEqual(P.duracion(45), "45 min"); });
 
+prueba("la versión coincide en panel.js, version.json e index.html", () => {
+  const v = /var VERSION = "([^"]+)"/.exec(fs.readFileSync(path.join(raiz, "panel.js"), "utf8"))[1];
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(raiz, "version.json"), "utf8")).version, v, "version.json");
+  const html = fs.readFileSync(path.join(raiz, "index.html"), "utf8");
+  assert.ok(html.includes(`panel.css?v=${v}"`) && html.includes(`panel.js?v=${v}"`), "los ?v= de index.html");
+});
+
 if (fallos) { console.log(`\n${fallos} prueba(s) fallida(s)`); process.exit(1); }
 console.log("\nTodo bien.");

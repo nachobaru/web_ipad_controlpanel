@@ -2,7 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<!-- Panel de pared para el iPad viejo (iOS 10). Sin módulos ni sintaxis moderna: ver panel.js. -->
+<!-- Panel de pared para el iPad viejo (iOS 10). Sin módulos ni sintaxis moderna: ver panel.js.
+     Al cambiar algo, sube la versión aquí (?v=), en VERSION de panel.js y en version.json: el iPad la vigila y se recarga solo. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -11,7 +12,7 @@
 <title>Panel · Seminarium</title>
 <link rel="apple-touch-icon" href="icono-180.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icono-32.png">
-<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="panel.css?v=5">
 </head>
 <body>
 <div class="panel">
@@ -35,6 +36,6 @@
 <div class="capa" id="ficha" style="display:none"></div>
 <script src="../app_seminarium/lavadoras-datos.js"></script>
 <script src="../app_seminarium/tareas-datos.js"></script>
-<script src="panel.js"></script>
+<script src="panel.js?v=5"></script>
 </body>
 </html>

@@ -47,6 +47,10 @@ Vive en `nachobaru.github.io`, como Seminarium y Liturgia, y por eso puede leer 
 
 ## Reglas
 
+- **En cada cambio, sube la versión** (`VERSION` en `panel.js`, `version.json` y los `?v=` de `index.html`). Las apps
+  de la pantalla de inicio de iOS 10 guardan la página en caché; el panel mira `version.json` cada 5 minutos y al
+  volver a la pantalla, y si hay versión nueva se recarga solo con otra dirección (`?v=…`).
+
 - **Safari 10.** Nada de `=>`, `let`/`const`, plantillas `` ` ``, `...`, `??`, `?.`, `async`, módulos ni `fetch`
   en `panel.js`. Antes de subir: `npm install --no-save acorn && node scripts/probar_panel.js`.
 - Las reglas de las lavadoras son una copia de `app_seminarium/lavadoras.js` (`estadoLavadora()`): si cambian

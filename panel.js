@@ -12,6 +12,12 @@
 (function () {
   "use strict";
 
+  /* Versión del panel. Tiene que coincidir con version.json y con los ?v= de index.html (lo comprueba
+     scripts/probar_panel.js). Las apps de la pantalla de inicio de iOS 10 guardan la página en su caché y no
+     ven los cambios; por eso el panel mira version.json y, si hay una nueva, se abre otra vez con ?v=… (una
+     dirección nueva que la caché no tiene). */
+  var VERSION = "5";
+
   var CONFIG = {
     lugar: "Oviedo", latitud: 43.3619, longitud: -5.8494,
     hoyJson: "../app_semiliturgy/hoy.json",
@@ -74,7 +80,16 @@
     var h = d.getHours(), n = CONFIG.noche;
     var noche = h >= n[0] || h < n[1];
     if (noche !== document.body.classList.contains("noche")) document.body.classList.toggle("noche");
-    if (h === CONFIG.recargaHora && d.getMinutes() === 0 && d.getSeconds() < 2 && Date.now() - arranque > 2 * MIN) location.reload();
+    if (h === CONFIG.recargaHora && d.getMinutes() === 0 && d.getSeconds() < 2 && Date.now() - arranque > 2 * MIN) recargar(VERSION);
+  }
+
+  /* ---------------- actualizaciones ---------------- */
+  function recargar(v) { location.replace(location.pathname + "?v=" + encodeURIComponent(v) + "&t=" + Date.now()); }
+  function mirarVersion() {
+    if (ficha && ficha.id) return;   // no cortar a quien está poniendo una lavadora
+    pedir("version.json?t=" + Date.now(), function (j) {
+      if (j && j.version && String(j.version) !== VERSION && Date.now() - arranque > 20000) recargar(j.version);
+    });
   }
 
   /* ---------------- modo claro / oscuro ---------------- */
@@ -482,7 +497,9 @@
   setInterval(cargarLavadoras, CONFIG.cadaLavadoras);
   setInterval(function () { pintarLavadoras(); if (ficha.id && !ficha.paso) pintarFicha(); }, 15000);   // la cuenta atrás avanza sola
   // Al volver a la pantalla (p. ej. tras bloquear el iPad), todo al día de inmediato.
+  setTimeout(mirarVersion, 25000); setInterval(mirarVersion, 5 * MIN);
   document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) mirarVersion();
     if (!document.hidden) { cargarLavadoras(); cargarTiempo(); cargarLiturgia(); }
   });
 })();
