@@ -18,8 +18,9 @@ body { background: #17110f; color: #efe6da; font: 16px/1.35 -apple-system, "Helv
 
 /* ---- reloj ---- */
 .reloj { text-align: center; padding: 6px 0 14px; }
-.hora { font: 300 132px/1 -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: -2px; color: #fff; }
-.hora .seg { font-size: 40px; color: #b3a493; letter-spacing: 0; margin-left: 6px; }
+/* La hora con la misma letra que los números del selector de días (EB Garamond 600). */
+.hora { font: 600 140px/1 "EB Garamond", Georgia, serif; letter-spacing: 0; color: #fff; }
+.hora .seg { font-size: 44px; color: #b3a493; margin-left: 8px; }
 .fecha { font: 600 27px/1.2 "EB Garamond", Georgia, serif; color: #e6cf95; margin-top: 6px; }
 
 /* ---- tiempo ---- */
@@ -63,7 +64,8 @@ body { background: #17110f; color: #efe6da; font: 16px/1.35 -apple-system, "Helv
 
 /* ---- lavadoras ---- */
 .lavadoras { display: -webkit-flex; display: flex; margin-top: 16px; }
-.lav { -webkit-flex: 1; flex: 1; margin-left: 16px; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+/* Ancho fijo (mitad menos el hueco) y no flex: 1: en Safari 10 el texto largo empujaba la segunda tarjeta fuera. */
+.lav { width: 48%; width: calc(50% - 8px); -webkit-flex: none; flex: none; min-width: 0; overflow: hidden; margin-left: 16px; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
 .lav:first-child { margin-left: 0; }
 .lav .tambor { width: 62px; height: 62px; -webkit-flex: none; flex: none; margin-right: 14px; }
 .lav .info { -webkit-flex: 1; flex: 1; min-width: 0; }
@@ -191,7 +193,7 @@ body.noche .panel, body.noche .pie { opacity: .45; }
   .tiempo { -webkit-flex: none; flex: none; }
   .der { min-height: 0; }
   .liturgia { min-height: 0; }
-  .hora { font-size: 104px; }
+  .hora { font-size: 112px; }
   .reloj { padding-bottom: 8px; }
   .dias { display: none; }
 }
