@@ -1,0 +1,302 @@
+/* Panel de pared de Seminarium para el iPad 4 (iOS 10.3.3, Safari 10).
+ *
+ * OJO: este fichero es ES5 a propósito. Safari 10 no entiende «...» en objetos, «??», «?.», módulos, etc.
+ * Por eso no se reutilizan app.js ni lavadoras.js (que sí los usan): sus reglas se copian aquí abajo.
+ * Si cambian las reglas de las lavadoras en app_seminarium/lavadoras.js, cámbialas también en estadoLavadora().
+ * Antes de subir un cambio: node scripts/probar_panel.js (comprueba que el fichero es ES5 y las reglas de las lavadoras).
+ *
+ * Qué enseña: reloj, el tiempo en Oviedo (Open-Meteo, sin clave), la liturgia del día (la misma de «Hoy»)
+ * y las lavadoras (la misma hoja de Google que el módulo Lavadoras; lavadoras-datos.js). Solo lectura.
+ */
+(function () {
+  "use strict";
+
+  var CONFIG = {
+    lugar: "Oviedo", latitud: 43.3619, longitud: -5.8494,
+    hoyJson: "../app_semiliturgy/hoy.json",
+    cadaLavadoras: 30 * 1000,      // pedir el estado de las lavadoras
+    cadaTiempo: 15 * 60 * 1000,    // pedir el tiempo
+    cadaLiturgia: 30 * 60 * 1000,  // pedir la hoja (y siempre al cambiar de día)
+    noche: [23, 7],                // de 23:00 a 7:00 la pantalla se atenúa
+    recargaHora: 4                 // a las 4:00 se recarga la página para coger mejoras
+  };
+
+  var DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  var MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  var MIN = 60000;
+
+  function $(id) { return document.getElementById(id); }
+  function dos(n) { return n < 10 ? "0" + n : String(n); }
+  function iso(d) { return d.getFullYear() + "-" + dos(d.getMonth() + 1) + "-" + dos(d.getDate()); }
+  function esc(t) {
+    return String(t === undefined || t === null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function domingoDe(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12); x.setDate(x.getDate() - x.getDay()); return iso(x); }
+  function horaDe(ms) { var d = new Date(ms); return d.getHours() + ":" + dos(d.getMinutes()); }
+  function duracion(min) { var h = Math.floor(min / 60), m = min % 60; return h ? h + " h" + (m ? " " + m + " min" : "") : m + " min"; }
+
+  /* Fechas «AAAA-MM-DDTHH:MM» sin zona (Open-Meteo con timezone): Safari 10 las tomaría como UTC, así que a mano. */
+  function fechaLocal(t) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(t || "");
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) : null;
+  }
+
+  /* Copia local de lo último que llegó, para que el panel no se quede en blanco si se va la conexión. */
+  function guardar(k, v) { try { localStorage.setItem("seminarium.v1.panel." + k, JSON.stringify(v)); } catch (e) { /* nada */ } }
+  function leer(k) { try { return JSON.parse(localStorage.getItem("seminarium.v1.panel." + k)); } catch (e) { return null; } }
+
+  function pedir(url, ok, mal) {
+    var x = new XMLHttpRequest();
+    x.open("GET", url, true);
+    x.timeout = 20000;
+    x.onload = function () {
+      if (x.status < 200 || x.status >= 300) { if (mal) mal(); return; }
+      var j; try { j = JSON.parse(x.responseText); } catch (e) { if (mal) mal(); return; }
+      ok(j);
+    };
+    x.onerror = x.ontimeout = function () { if (mal) mal(); };
+    x.send();
+  }
+
+  /* ---------------- reloj ---------------- */
+  var diaPintado = "", arranque = Date.now();
+  function pintarReloj() {
+    var d = new Date();
+    $("hora").innerHTML = d.getHours() + ":" + dos(d.getMinutes()) + '<span class="seg">' + dos(d.getSeconds()) + "</span>";
+    var hoy = iso(d);
+    if (hoy !== diaPintado) {
+      $("fecha").textContent = DIAS[d.getDay()].charAt(0).toUpperCase() + DIAS[d.getDay()].slice(1) + ", " + d.getDate() + " de " + MESES[d.getMonth()] + " de " + d.getFullYear();
+      if (diaPintado) cargarLiturgia();   // ha cambiado el día
+      diaPintado = hoy;
+    }
+    var h = d.getHours(), n = CONFIG.noche;
+    document.body.className = (h >= n[0] || h < n[1]) ? "noche" : "";
+    if (h === CONFIG.recargaHora && d.getMinutes() === 0 && d.getSeconds() < 2 && Date.now() - arranque > 2 * MIN) location.reload();
+  }
+
+  /* ---------------- tiempo (Open-Meteo) ---------------- */
+  // Código WMO -> [icono, texto]. Algunos cambian de noche.
+  function wmo(c, dia) {
+    if (c === 0) return dia ? ["☀️", "Despejado"] : ["🌙", "Despejado"];
+    if (c === 1) return dia ? ["🌤", "Casi despejado"] : ["🌙", "Casi despejado"];
+    if (c === 2) return dia ? ["⛅️", "Nubes y claros"] : ["☁️", "Nubes y claros"];
+    if (c === 3) return ["☁️", "Nublado"];
+    if (c === 45 || c === 48) return ["🌫", "Niebla"];
+    if (c >= 51 && c <= 57) return ["🌦", "Llovizna"];
+    if (c === 61 || c === 80) return ["🌦", "Lluvia débil"];
+    if (c === 63 || c === 81) return ["🌧", "Lluvia"];
+    if (c === 65 || c === 82) return ["🌧", "Lluvia fuerte"];
+    if (c === 66 || c === 67) return ["🌧", "Lluvia helada"];
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return ["🌨", "Nieve"];
+    if (c >= 95) return ["⛈", "Tormenta"];
+    return ["🌡", ""];
+  }
+
+  function cargarTiempo() {
+    var url = "https://api.open-meteo.com/v1/forecast?latitude=" + CONFIG.latitud + "&longitude=" + CONFIG.longitud
+      + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m"
+      + "&hourly=temperature_2m,weather_code,precipitation_probability,is_day"
+      + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+      + "&timezone=Europe%2FMadrid&forecast_days=4";
+    pedir(url, function (j) { guardar("tiempo", j); pintarTiempo(j, false); },
+      function () { var c = leer("tiempo"); if (c) pintarTiempo(c, true); else $("tiempo").innerHTML = '<p class="vacio">No se ha podido cargar el tiempo.</p>'; });
+  }
+
+  function pintarTiempo(j, viejo) {
+    var c = j.current, h = j.hourly, dd = j.daily, i, html;
+    if (!c || !h || !dd) return;
+    var ic = wmo(c.weather_code, c.is_day);
+    html = '<div class="etq">El tiempo en ' + esc(CONFIG.lugar) + (viejo ? " · sin conexión" : "") + "</div>"
+      + '<div class="ahora"><span class="ico">' + ic[0] + '</span><span class="temp">' + Math.round(c.temperature_2m) + "°</span>"
+      + '<span class="desc"><b>' + esc(ic[1]) + "</b>Sensación " + Math.round(c.apparent_temperature) + "° · Viento "
+      + Math.round(c.wind_speed_10m) + " km/h<br>Humedad " + Math.round(c.relative_humidity_2m) + " %</span></div>";
+
+    // Próximas horas, de 3 en 3, desde la hora actual.
+    var ahora = Date.now(), primera = 0;
+    for (i = 0; i < h.time.length; i++) { if (fechaLocal(h.time[i]).getTime() + 60 * MIN > ahora) { primera = i + 1; break; } }
+    html += '<div class="horas">';
+    for (var k = 0; k < 5 && primera + k * 3 < h.time.length; k++) {
+      i = primera + k * 3;
+      var p = h.precipitation_probability ? h.precipitation_probability[i] : null;
+      html += "<div><small>" + fechaLocal(h.time[i]).getHours() + ":00</small><span>" + wmo(h.weather_code[i], h.is_day ? h.is_day[i] : 1)[0]
+        + "</span><b>" + Math.round(h.temperature_2m[i]) + "°</b>" + (p >= 20 ? "<em>💧" + p + " %</em>" : "<em>&nbsp;</em>") + "</div>";
+    }
+    html += '</div><div class="dias">';
+    for (i = 0; i < dd.time.length && i < 4; i++) {
+      var f = fechaLocal(dd.time[i]), nom = i === 0 ? "Hoy" : i === 1 ? "Mañana" : DIAS[f.getDay()].charAt(0).toUpperCase() + DIAS[f.getDay()].slice(1);
+      var pp = dd.precipitation_probability_max ? dd.precipitation_probability_max[i] : null;
+      html += '<div><span class="i">' + wmo(dd.weather_code[i], 1)[0] + '</span><span class="d">' + nom + '</span><span class="t">'
+        + Math.round(dd.temperature_2m_max[i]) + "°<i>" + Math.round(dd.temperature_2m_min[i]) + "°</i></span><em>"
+        + (pp >= 20 ? pp + " %" : "") + "</em></div>";
+    }
+    $("tiempo").innerHTML = html + "</div>";
+  }
+
+  /* ---------------- liturgia (la misma hoja que «Hoy» de Seminarium) ---------------- */
+  // Manda la hoja publicada por el encargado (hoja de Google); si no hay, la de hoy.json (revisada o borrador).
+  function cargarLiturgia() {
+    var semana = domingoDe(new Date());
+    pedir(CONFIG.hoyJson + "?t=" + Date.now(), function (base) {
+      var deBase = base && base.semanas && base.semanas[semana];
+      if (!base || !base.publicacion_url) { usarHoja(deBase, deBase && deBase.revisada ? "revisada" : "borrador"); return; }
+      pedir(base.publicacion_url + "?semana=" + encodeURIComponent(semana), function (p) {
+        if (p && p.hoja && p.hoja.dias) usarHoja(p.hoja, "publicada"); else usarHoja(deBase, deBase && deBase.revisada ? "revisada" : "borrador");
+      }, function () { usarHoja(deBase, deBase && deBase.revisada ? "revisada" : "borrador"); });
+    }, function () {
+      var c = leer("liturgia");
+      if (c && c.semana === semana) pintarLiturgia(c.hoja, c.origen, true);
+      else $("liturgia").innerHTML = '<p class="vacio">No se ha podido cargar la liturgia.</p>';
+    });
+    function usarHoja(hoja, origen) {
+      if (hoja) guardar("liturgia", { semana: semana, hoja: hoja, origen: origen });
+      pintarLiturgia(hoja, origen, false);
+    }
+  }
+
+  function sinNumero(t) {
+    var m = /^\s*(\d{1,3})\s*·\s*/.exec(t || "");
+    return m ? esc(t.slice(m[0].length)) + ' <span class="n">(n.º ' + m[1] + ")</span>" : esc(t);
+  }
+  function fila(k, v, html) { return v ? "<p><span>" + k + ":</span> " + (html ? v : esc(v)) + "</p>" : ""; }
+
+  function pintarLiturgia(hoja, origen, viejo) {
+    var caja = $("liturgia"), hoy = iso(new Date()), d = null, i;
+    if (hoja && hoja.dias) for (i = 0; i < hoja.dias.length; i++) if (hoja.dias[i].fecha === hoy) d = hoja.dias[i];
+    if (!d) {
+      caja.className = "liturgia caja";
+      caja.innerHTML = '<div class="etq">Liturgia del día</div><p class="vacio">Aún no hay hoja para hoy.</p>';
+      return;
+    }
+    var tp = hoja.tiempo ? (hoja.tiempo === "Ordinario" ? "Tiempo ordinario" : "Tiempo de " + hoja.tiempo) : "";
+    var html = '<div class="etq">Liturgia del día' + (tp ? " · " + esc(tp) : "") + (hoja.salterio ? " · Salterio " + esc(hoja.salterio) : "") + "</div>"
+      + "<h2>" + esc(d.celebracion) + "</h2>"
+      + '<div class="sub"><span class="punto"></span>Color ' + esc(d.color || "—") + "</div><div class=\"lbloques\">";
+    if (d.laudes) {
+      html += '<div class="lb"><h3>' + (d.laudes_con_eucaristia && d.eucaristia ? "Laudes y Eucaristía" : "Laudes") + "</h3>"
+        + fila("Himno", d.laudes.himno) + fila("Salmodia", d.laudes.salmodia) + fila("Benedictus", d.laudes.benedictus) + "</div>";
+    }
+    if (d.eucaristia) {
+      html += '<div class="lb"><h3>Eucaristía</h3>' + fila("Formulario", d.eucaristia.formulario) + fila("Prefacio", d.eucaristia.prefacio) + "</div>";
+    }
+    if (d.cantos && (d.cantos.entrada || d.cantos.ofertorio || d.cantos.comunion)) {
+      html += '<div class="lb"><h3>Cantos</h3>' + fila("Entrada", d.cantos.entrada && sinNumero(d.cantos.entrada), 1)
+        + fila("Ofertorio", d.cantos.ofertorio && sinNumero(d.cantos.ofertorio), 1) + fila("Comunión", d.cantos.comunion && sinNumero(d.cantos.comunion), 1) + "</div>";
+    }
+    if (d.visperas) {
+      html += '<div class="lb"><h3>' + (d.visperas.de ? "I Vísperas" : "Vísperas") + "</h3>" + fila("De", d.visperas.de)
+        + fila("Himno", d.visperas.himno) + fila("Salmodia", d.visperas.salmodia) + fila("Magnificat", d.visperas.magnificat) + "</div>";
+    }
+    html += "</div>";
+    var aviso = origen === "borrador" ? "Borrador: el encargado aún no ha publicado la hoja de esta semana." : "";
+    if (viejo) aviso += (aviso ? " " : "") + "Sin conexión: última copia guardada.";
+    if (aviso) html += '<div class="aviso">' + aviso + "</div>";
+    caja.className = "liturgia caja c-" + (d.color || "");
+    caja.innerHTML = html;
+    var punto = caja.querySelector(".punto");
+    var colores = { verde: "#4f8a5b", rojo: "#b3322f", morado: "#70448f", rosa: "#d78aa6", blanco: "#e8dfc6", azul: "#4a6fa5" };
+    if (punto && colores[d.color]) punto.style.background = colores[d.color];
+    encajar(caja);
+  }
+
+  /* Si la hoja de un día no cabe (solemnidades con mucho texto), se reduce un poco la letra. */
+  function encajar(caja) {
+    var t = 1, tit = caja.querySelector("h2");
+    caja.style.fontSize = "";
+    for (var n = 0; n < 8 && caja.scrollHeight > caja.clientHeight + 1; n++) {
+      t -= 0.06;
+      var ps = caja.querySelectorAll(".lb p");
+      for (var i = 0; i < ps.length; i++) ps[i].style.fontSize = Math.round(18 * t) + "px";
+      if (tit) tit.style.fontSize = Math.round(38 * t) + "px";
+    }
+  }
+
+  /* ---------------- lavadoras (misma hoja de Google que el módulo Lavadoras) ---------------- */
+  // Lo carga index.html desde ../app_seminarium/lavadoras-datos.js (la misma lista de máquinas que Seminarium).
+  var LD = typeof LAVADORAS_DATOS !== "undefined" ? LAVADORAS_DATOS : null;
+  var lav = { maquinas: null, desfase: 0, viejo: false };
+
+  // Copia en ES5 de Lavadoras.estado() (lavadoras.js): mismas reglas.
+  function estadoLavadora(reg, ahora) {
+    if (!reg || !reg.fin || reg.sacada) return { estado: "libre" };
+    var fin = Date.parse(reg.fin), inicio = Date.parse(reg.inicio);
+    if (isNaN(fin)) return { estado: "libre" };
+    var e = { quien: reg.quien || "", programa: reg.programa || "", inicio: inicio, fin: fin };
+    if (ahora < fin) {
+      var total = fin - (isNaN(inicio) ? fin : inicio);
+      e.estado = "en_marcha";
+      e.faltan = Math.ceil((fin - ahora) / MIN);
+      e.progreso = total > 0 ? Math.min(1, Math.max(0, (ahora - inicio) / total)) : 0;
+      return e;
+    }
+    var desde = Math.floor((ahora - fin) / MIN);
+    if (desde >= (LD.libre_tras_horas || 6) * 60) return { estado: "libre" };
+    var aviso = LD.aviso_ropa_dentro === undefined || LD.aviso_ropa_dentro === null ? 15 : LD.aviso_ropa_dentro;
+    e.estado = desde >= aviso ? "ropa_dentro" : "terminada";
+    e.desde = desde;
+    e.progreso = 1;
+    return e;
+  }
+
+  function cargarLavadoras() {
+    if (!LD || !LD.script_url) return;
+    pedir(LD.script_url + "?t=" + Date.now(), function (j) {
+      if (!j || !j.maquinas) return;
+      var server = Date.parse(j.ahora);
+      lav.desfase = isNaN(server) ? 0 : server - Date.now();   // la cuenta atrás va con la hora del servidor
+      lav.maquinas = j.maquinas; lav.viejo = false;
+      guardar("lavadoras", j);
+      pintarLavadoras();
+    }, function () {
+      if (!lav.maquinas) { var c = leer("lavadoras"); if (c && c.maquinas) lav.maquinas = c.maquinas; }
+      lav.viejo = true;
+      pintarLavadoras();
+    });
+  }
+
+  function tambor(progreso) {
+    var r = 27, l = 2 * Math.PI * r, p = Math.max(0, Math.min(1, progreso || 0));
+    return '<svg class="tambor" viewBox="0 0 62 62"><circle class="anillo-fondo" cx="31" cy="31" r="' + r + '"/>'
+      + (p > 0 ? '<circle class="anillo" cx="31" cy="31" r="' + r + '" stroke-dasharray="' + (l * p).toFixed(1) + " " + l.toFixed(1)
+      + '" transform="rotate(-90 31 31)"/>' : "") + '<g class="gira"><circle class="tambor-ico" cx="31" cy="31" r="14"/>'
+      + '<circle cx="25" cy="27" r="2.2" fill="#b3a493"/><circle cx="36" cy="34" r="1.6" fill="#b3a493"/></g></svg>';
+  }
+
+  function pintarLavadoras() {
+    var caja = $("lavadoras");
+    if (!LD || !LD.script_url) { caja.innerHTML = ""; return; }
+    var ahora = Date.now() + lav.desfase, html = "";
+    for (var i = 0; i < LD.maquinas.length; i++) {
+      var m = LD.maquinas[i], e = lav.maquinas ? estadoLavadora(lav.maquinas[m.id], ahora) : { estado: "cargando" };
+      var est, det;
+      if (e.estado === "cargando") { est = "…"; det = "Cargando"; }
+      else if (e.estado === "libre") { est = "Libre"; det = "Se puede poner"; }
+      else if (e.estado === "en_marcha") { est = "Quedan " + duracion(e.faltan); det = esc(e.quien) + " · acaba a las " + horaDe(e.fin); }
+      else if (e.estado === "terminada") { est = "Terminada"; det = "Ropa de " + esc(e.quien) + (e.desde ? " · hace " + duracion(e.desde) : ""); }
+      else { est = "Ropa dentro"; det = esc(e.quien) + " · acabó a las " + horaDe(e.fin); }
+      html += '<div class="lav caja ' + e.estado + '">' + tambor(e.estado === "libre" ? 0 : e.progreso)
+        + '<div class="info"><div class="nombre">' + esc(m.nombre) + '</div><div class="estado">' + est + '</div><div class="det">' + det + "</div></div></div>";
+    }
+    caja.innerHTML = html;
+    $("pie").textContent = lav.viejo ? "Lavadoras sin conexión: último estado conocido." : "";
+  }
+
+  /* En Node (scripts/probar_panel.js) solo se exportan las funciones, sin pantalla. */
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { estadoLavadora: estadoLavadora, fechaLocal: fechaLocal, domingoDe: domingoDe, wmo: wmo, duracion: duracion };
+    return;
+  }
+
+  /* ---------------- arranque ---------------- */
+  pintarReloj();
+  setInterval(pintarReloj, 1000);
+  cargarTiempo(); setInterval(cargarTiempo, CONFIG.cadaTiempo);
+  cargarLiturgia(); setInterval(cargarLiturgia, CONFIG.cadaLiturgia);
+  pintarLavadoras(); cargarLavadoras();
+  setInterval(cargarLavadoras, CONFIG.cadaLavadoras);
+  setInterval(pintarLavadoras, 15000);   // la cuenta atrás avanza aunque no lleguen datos nuevos
+  // Al volver a la pantalla (p. ej. tras bloquear el iPad), todo al día de inmediato.
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) { cargarLavadoras(); cargarTiempo(); cargarLiturgia(); }
+  });
+})();
