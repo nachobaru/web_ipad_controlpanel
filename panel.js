@@ -6,7 +6,8 @@
  * Antes de subir un cambio: node scripts/probar_panel.js (comprueba que el fichero es ES5 y las reglas de las lavadoras).
  *
  * Qué enseña: reloj, el tiempo en Oviedo (Open-Meteo, sin clave), la liturgia del día (la misma de «Hoy»)
- * y las lavadoras (la misma hoja de Google que el módulo Lavadoras; lavadoras-datos.js). Solo lectura.
+ * y las lavadoras (la misma hoja de Google que el módulo Lavadoras; ../app_seminarium/lavadoras-datos.js).
+ * Tocando una lavadora se puede poner una colada o marcarla como sacada; en la liturgia, elegir otro día de la semana.
  */
 (function () {
   "use strict";
@@ -67,7 +68,7 @@
     var hoy = iso(d);
     if (hoy !== diaPintado) {
       $("fecha").textContent = DIAS[d.getDay()].charAt(0).toUpperCase() + DIAS[d.getDay()].slice(1) + ", " + d.getDate() + " de " + MESES[d.getMonth()] + " de " + d.getFullYear();
-      if (diaPintado) cargarLiturgia();   // ha cambiado el día
+      if (diaPintado) { lit.elegido = null; cargarLiturgia(); }   // ha cambiado el día
       diaPintado = hoy;
     }
     var h = d.getHours(), n = CONFIG.noche;
@@ -148,6 +149,9 @@
   }
 
   /* ---------------- liturgia (la misma hoja que «Hoy» de Seminarium) ---------------- */
+  // lit: la hoja de la semana y el día elegido en el selector (null = hoy). A los 2 min sin tocar vuelve a hoy.
+  var lit = { hoja: null, origen: "", viejo: false, elegido: null, vuelta: null };
+
   // Manda la hoja publicada por el encargado (hoja de Google); si no hay, la de hoy.json (revisada o borrador).
   function cargarLiturgia() {
     var semana = domingoDe(new Date());
@@ -159,12 +163,13 @@
       }, function () { usarHoja(deBase, deBase && deBase.revisada ? "revisada" : "borrador"); });
     }, function () {
       var c = leer("liturgia");
-      if (c && c.semana === semana) pintarLiturgia(c.hoja, c.origen, true);
-      else $("liturgia").innerHTML = '<p class="vacio">No se ha podido cargar la liturgia.</p>';
+      if (c && c.semana === semana) { lit.hoja = c.hoja; lit.origen = c.origen; lit.viejo = true; pintarLiturgia(); }
+      else if (!lit.hoja) $("liturgia").innerHTML = '<p class="vacio">No se ha podido cargar la liturgia.</p>';
     });
     function usarHoja(hoja, origen) {
       if (hoja) guardar("liturgia", { semana: semana, hoja: hoja, origen: origen });
-      pintarLiturgia(hoja, origen, false);
+      lit.hoja = hoja; lit.origen = origen; lit.viejo = false;
+      pintarLiturgia();
     }
   }
 
@@ -174,17 +179,36 @@
   }
   function fila(k, v, html) { return v ? "<p><span>" + k + ":</span> " + (html ? v : esc(v)) + "</p>" : ""; }
 
-  function pintarLiturgia(hoja, origen, viejo) {
-    var caja = $("liturgia"), hoy = iso(new Date()), d = null, i;
-    if (hoja && hoja.dias) for (i = 0; i < hoja.dias.length; i++) if (hoja.dias[i].fecha === hoy) d = hoja.dias[i];
-    if (!d) {
+  /* Botones de los días de la hoja (lunes a sábado). */
+  function selectorDias(hoja, elegido, hoy) {
+    var h = '<div class="dias-sel">';
+    for (var i = 0; i < hoja.dias.length; i++) {
+      var f = hoja.dias[i].fecha, d = fechaLocal(f);
+      h += '<button type="button" data-fecha="' + esc(f) + '" class="' + (f === elegido ? "sel" : "") + (f === hoy ? " hoy" : "") + '">'
+        + "<small>" + DIAS[d.getDay()].slice(0, 3).toUpperCase() + "</small><b>" + d.getDate() + "</b></button>";
+    }
+    return h + "</div>";
+  }
+
+  function pintarLiturgia() {
+    var caja = $("liturgia"), hoja = lit.hoja, hoy = iso(new Date()), elegido = lit.elegido || hoy, d = null, i;
+    if (hoja && hoja.dias) for (i = 0; i < hoja.dias.length; i++) if (hoja.dias[i].fecha === elegido) d = hoja.dias[i];
+    if (!hoja || !hoja.dias || !hoja.dias.length) {
       caja.className = "liturgia caja";
-      caja.innerHTML = '<div class="etq">Liturgia del día</div><p class="vacio">Aún no hay hoja para hoy.</p>';
+      caja.innerHTML = '<div class="etq">Liturgia del día</div><p class="vacio">Aún no hay hoja para esta semana.</p>';
       return;
     }
     var tp = hoja.tiempo ? (hoja.tiempo === "Ordinario" ? "Tiempo ordinario" : "Tiempo de " + hoja.tiempo) : "";
-    var html = '<div class="etq">Liturgia del día' + (tp ? " · " + esc(tp) : "") + (hoja.salterio ? " · Salterio " + esc(hoja.salterio) : "") + "</div>"
-      + "<h2>" + esc(d.celebracion) + "</h2>"
+    var df = fechaLocal(elegido);
+    var titulo = elegido === hoy ? "Liturgia de hoy" : "Liturgia del " + DIAS[df.getDay()] + " " + df.getDate();
+    var html = '<div class="lit-cab"><div class="etq">' + titulo + (tp ? " · " + esc(tp) : "") + (hoja.salterio ? " · Salterio " + esc(hoja.salterio) : "")
+      + "</div>" + selectorDias(hoja, elegido, hoy) + "</div>";
+    if (!d) {
+      caja.className = "liturgia caja";
+      caja.innerHTML = html + '<p class="vacio">Hoy es domingo: la hoja de la semana empieza mañana. Toca un día para verlo.</p>';
+      return;
+    }
+    html += "<h2>" + esc(d.celebracion) + "</h2>"
       + '<div class="sub"><span class="punto"></span>Color ' + esc(d.color || "—") + "</div><div class=\"lbloques\">";
     if (d.laudes) {
       html += '<div class="lb"><h3>' + (d.laudes_con_eucaristia && d.eucaristia ? "Laudes y Eucaristía" : "Laudes") + "</h3>"
@@ -202,8 +226,8 @@
         + fila("Himno", d.visperas.himno) + fila("Salmodia", d.visperas.salmodia) + fila("Magnificat", d.visperas.magnificat) + "</div>";
     }
     html += "</div>";
-    var aviso = origen === "borrador" ? "Borrador: el encargado aún no ha publicado la hoja de esta semana." : "";
-    if (viejo) aviso += (aviso ? " " : "") + "Sin conexión: última copia guardada.";
+    var aviso = lit.origen === "borrador" ? "Borrador: el encargado aún no ha publicado la hoja de esta semana." : "";
+    if (lit.viejo) aviso += (aviso ? " " : "") + "Sin conexión: última copia guardada.";
     if (aviso) html += '<div class="aviso">' + aviso + "</div>";
     caja.className = "liturgia caja c-" + (d.color || "");
     caja.innerHTML = html;
@@ -211,6 +235,22 @@
     var colores = { verde: "#4f8a5b", rojo: "#b3322f", morado: "#70448f", rosa: "#d78aa6", blanco: "#e8dfc6", azul: "#4a6fa5" };
     if (punto && colores[d.color]) punto.style.background = colores[d.color];
     encajar(caja);
+  }
+
+  function elegirDia(ev) {
+    var b = cercano(ev.target, "button");
+    if (!b || !b.getAttribute("data-fecha")) return;
+    var f = b.getAttribute("data-fecha");
+    lit.elegido = f === iso(new Date()) ? null : f;
+    clearTimeout(lit.vuelta);
+    if (lit.elegido) lit.vuelta = setTimeout(function () { lit.elegido = null; pintarLiturgia(); }, 2 * MIN);
+    pintarLiturgia();
+  }
+
+  /* closest() no existe en Safari 10. */
+  function cercano(el, etiqueta) {
+    while (el && el.nodeType === 1) { if (el.tagName.toLowerCase() === etiqueta) return el; el = el.parentNode; }
+    return null;
   }
 
   /* Si la hoja de un día no cabe (solemnidades con mucho texto), se reduce un poco la letra. */
@@ -228,7 +268,7 @@
   /* ---------------- lavadoras (misma hoja de Google que el módulo Lavadoras) ---------------- */
   // Lo carga index.html desde ../app_seminarium/lavadoras-datos.js (la misma lista de máquinas que Seminarium).
   var LD = typeof LAVADORAS_DATOS !== "undefined" ? LAVADORAS_DATOS : null;
-  var lav = { maquinas: null, desfase: 0, viejo: false };
+  var lav = { maquinas: null, desfase: 0, viejo: false, enviando: false };
 
   // Copia en ES5 de Lavadoras.estado() (lavadoras.js): mismas reglas.
   function estadoLavadora(reg, ahora) {
@@ -252,20 +292,45 @@
     return e;
   }
 
+  function recibirLav(j) {
+    if (!j || !j.maquinas) return false;
+    var server = Date.parse(j.ahora);
+    lav.desfase = isNaN(server) ? 0 : server - Date.now();   // la cuenta atrás va con la hora del servidor
+    lav.maquinas = j.maquinas; lav.viejo = false;
+    guardar("lavadoras", j);
+    return true;
+  }
+
   function cargarLavadoras() {
-    if (!LD || !LD.script_url) return;
+    if (!LD || !LD.script_url || lav.enviando) return;
     pedir(LD.script_url + "?t=" + Date.now(), function (j) {
-      if (!j || !j.maquinas) return;
-      var server = Date.parse(j.ahora);
-      lav.desfase = isNaN(server) ? 0 : server - Date.now();   // la cuenta atrás va con la hora del servidor
-      lav.maquinas = j.maquinas; lav.viejo = false;
-      guardar("lavadoras", j);
-      pintarLavadoras();
+      if (lav.enviando) return;   // llegó tarde: manda lo que devuelva el envío
+      if (recibirLav(j)) { pintarLavadoras(); if (ficha.id && !ficha.paso) pintarFicha(); }
     }, function () {
       if (!lav.maquinas) { var c = leer("lavadoras"); if (c && c.maquinas) lav.maquinas = c.maquinas; }
       lav.viejo = true;
       pintarLavadoras();
     });
+  }
+
+  /* Guardar en la hoja de Google. Como Seminarium: POST con texto plano (sin CORS previo); el script
+     contesta con el estado nuevo de todas las máquinas. */
+  function enviarLav(cuerpo, ok) {
+    var x = new XMLHttpRequest();
+    lav.enviando = true; ficha.error = ""; pintarFicha();
+    x.open("POST", LD.script_url, true);
+    x.setRequestHeader("Content-Type", "text/plain;charset=utf-8");
+    x.timeout = 30000;
+    function mal(texto) { lav.enviando = false; ficha.error = texto || "No se ha podido guardar. Comprueba la conexión y vuelve a intentarlo."; pintarFicha(); }
+    x.onload = function () {
+      var r; try { r = JSON.parse(x.responseText); } catch (e) { mal(); return; }
+      if (r && r.error) { mal("No se ha podido guardar (" + r.error + ")."); return; }
+      lav.enviando = false;
+      if (!recibirLav(r)) { mal(); return; }
+      pintarLavadoras(); ok();
+    };
+    x.onerror = x.ontimeout = function () { mal(); };
+    x.send(JSON.stringify(cuerpo));
   }
 
   function tambor(progreso) {
@@ -276,23 +341,121 @@
       + '<circle cx="25" cy="27" r="2.2" fill="#b3a493"/><circle cx="36" cy="34" r="1.6" fill="#b3a493"/></g></svg>';
   }
 
+  function ahoraLav() { return Date.now() + lav.desfase; }
+  function horaLav(ms) { return horaDe(ms - lav.desfase); }   // hora del servidor pasada al reloj del iPad
+  function maquina(id) { for (var i = 0; i < LD.maquinas.length; i++) if (LD.maquinas[i].id === id) return LD.maquinas[i]; return null; }
+  function estadoDe(id) { return lav.maquinas ? estadoLavadora(lav.maquinas[id], ahoraLav()) : { estado: "cargando" }; }
+
   function pintarLavadoras() {
     var caja = $("lavadoras");
     if (!LD || !LD.script_url) { caja.innerHTML = ""; return; }
-    var ahora = Date.now() + lav.desfase, html = "";
+    var html = "";
     for (var i = 0; i < LD.maquinas.length; i++) {
-      var m = LD.maquinas[i], e = lav.maquinas ? estadoLavadora(lav.maquinas[m.id], ahora) : { estado: "cargando" };
+      var m = LD.maquinas[i], e = estadoDe(m.id);
       var est, det;
       if (e.estado === "cargando") { est = "…"; det = "Cargando"; }
-      else if (e.estado === "libre") { est = "Libre"; det = "Se puede poner"; }
-      else if (e.estado === "en_marcha") { est = "Quedan " + duracion(e.faltan); det = esc(e.quien) + " · acaba a las " + horaDe(e.fin); }
+      else if (e.estado === "libre") { est = "Libre"; det = "Toca para poner una colada"; }
+      else if (e.estado === "en_marcha") { est = "Acaba " + horaLav(e.fin); det = esc(e.quien) + " · quedan " + duracion(e.faltan); }
       else if (e.estado === "terminada") { est = "Terminada"; det = "Ropa de " + esc(e.quien) + (e.desde ? " · hace " + duracion(e.desde) : ""); }
-      else { est = "Ropa dentro"; det = esc(e.quien) + " · acabó a las " + horaDe(e.fin); }
-      html += '<div class="lav caja ' + e.estado + '">' + tambor(e.estado === "libre" ? 0 : e.progreso)
+      else { est = "Ropa dentro"; det = esc(e.quien) + " · acabó a las " + horaLav(e.fin); }
+      html += '<div class="lav caja ' + e.estado + '" data-maquina="' + esc(m.id) + '">' + tambor(e.estado === "libre" ? 0 : e.progreso)
         + '<div class="info"><div class="nombre">' + esc(m.nombre) + '</div><div class="estado">' + est + '</div><div class="det">' + det + "</div></div></div>";
     }
     caja.innerHTML = html;
     $("pie").textContent = lav.viejo ? "Lavadoras sin conexión: último estado conocido." : "";
+  }
+
+  /* ---- ficha de una lavadora (ventana encima del panel): poner colada, «Ya la he sacado», corregir ----
+     El iPad lo usa todo el mundo, así que no recuerda quién eres: al poner una colada se elige el nombre
+     (los de Tareas, ../app_seminarium/tareas-datos.js). En marcha, solo quien la puso puede darla por
+     acabada o corregirla, como en Seminarium: el botón dice «Soy …». A los 60 s sin tocar se cierra. */
+  var ficha = { id: null, paso: "", quien: "", minutos: 60, error: "", cierre: null };
+  var PERSONAS = (typeof TAREAS_DATOS !== "undefined" && TAREAS_DATOS.personas ? TAREAS_DATOS.personas.slice() : [])
+    .sort(function (a, b) { return a.localeCompare(b, "es"); });
+
+  function abrirFicha(id) {
+    var d = leer("duracion");
+    ficha = { id: id, paso: "", quien: "", minutos: d >= 1 && d <= 600 ? d : 60, error: "", cierre: null };
+    pintarFicha();
+  }
+  function cerrarFicha() { clearTimeout(ficha.cierre); ficha.id = null; pintarFicha(); }
+  function vigilarCierre() { clearTimeout(ficha.cierre); ficha.cierre = setTimeout(function () { if (!lav.enviando) cerrarFicha(); }, MIN); }
+
+  function pintarFicha() {
+    var capa = $("ficha");
+    if (!ficha.id) { capa.style.display = "none"; capa.innerHTML = ""; return; }
+    var m = maquina(ficha.id), e = estadoDe(ficha.id), h = "", q = esc(e.quien);
+    h += '<div class="ficha caja ' + e.estado + '"><button type="button" class="cerrar" data-accion="cerrar" aria-label="Cerrar">×</button>'
+      + "<h2>" + esc(m.nombre) + "</h2>";
+    if (e.estado === "libre") h += '<p class="fest">Libre ahora mismo.</p>';
+    else if (e.estado === "en_marcha") h += '<p class="fest">La ha puesto <b>' + q + "</b> · acaba a las <b>" + horaLav(e.fin) + "</b>, quedan " + duracion(e.faltan) + ".</p>";
+    else if (e.estado === "terminada" || e.estado === "ropa_dentro") h += '<p class="fest">Ropa de <b>' + q + "</b> · acabó a las " + horaLav(e.fin) + (e.desde ? ", hace " + duracion(e.desde) : "") + ".</p>";
+    if (ficha.error) h += '<p class="ferror">' + esc(ficha.error) + "</p>";
+
+    if (ficha.paso === "poner") h += htmlPoner(e);
+    else {
+      var b = [];
+      if (e.estado === "en_marcha") {
+        b.push('<button type="button" class="btn" data-accion="sacar">Soy ' + q + ": ya ha acabado</button>");
+        b.push('<button type="button" class="btn" data-accion="corregir">Soy ' + q + ": corregir</button>");
+        h += '<p class="suave">Solo ' + q + " puede darla por acabada o corregirla.</p>";
+      } else {
+        if (e.estado !== "libre") b.push('<button type="button" class="btn" data-accion="sacar">Ya la he sacado</button>');
+        b.push('<button type="button" class="btn primario" data-accion="poner">Poner colada</button>');
+      }
+      h += '<div class="botones">' + b.join("") + "</div>";
+    }
+    capa.innerHTML = h + "</div>";
+    capa.style.display = "block";
+    vigilarCierre();
+  }
+
+  function htmlPoner(e) {
+    var h = '<h3>¿Quién eres?</h3><div class="nombres">';
+    var fija = ficha.corrige ? e.quien : "";   // al corregir, la colada sigue siendo de quien la puso
+    for (var i = 0; i < PERSONAS.length; i++) {
+      var n = PERSONAS[i];
+      if (fija && n !== fija) continue;
+      h += '<button type="button" data-quien="' + esc(n) + '" class="' + (ficha.quien === n ? "sel" : "") + '">' + esc(n) + "</button>";
+    }
+    h += '</div><h3>' + (ficha.corrige ? "¿Cuánto le queda?" : "¿Cuánto dura el programa?") + "</h3>"
+      + '<div class="dur">'
+      + '<button type="button" data-mas="-10">−10</button><button type="button" data-mas="-1">−1</button>'
+      + '<span class="dur-val">' + duracion(ficha.minutos) + "</span>"
+      + '<button type="button" data-mas="1">+1</button><button type="button" data-mas="10">+10</button></div>'
+      + '<div class="rapidos">';
+    var r = [30, 45, 60, 90, 120];
+    for (i = 0; i < r.length; i++) h += '<button type="button" data-min="' + r[i] + '" class="' + (ficha.minutos === r[i] ? "sel" : "") + '">' + duracion(r[i]) + "</button>";
+    h += '</div><p class="acaba">Acabará a las <b>' + horaLav(ahoraLav() + ficha.minutos * MIN) + "</b></p>"
+      + '<div class="botones"><button type="button" class="btn primario" data-accion="empezar"' + (lav.enviando || !ficha.quien ? " disabled" : "") + ">"
+      + (lav.enviando ? "Guardando…" : !ficha.quien ? "Elige tu nombre" : ficha.corrige ? "Guardar" : "Empezar") + "</button>"
+      + '<button type="button" class="btn" data-accion="volver">Cancelar</button></div>';
+    return h;
+  }
+
+  function tocarFicha(ev) {
+    if (ev.target === $("ficha")) { cerrarFicha(); return; }   // tocar fuera de la ventana la cierra
+    var b = cercano(ev.target, "button");
+    if (!b || lav.enviando) return;
+    var e = estadoDe(ficha.id), acc = b.getAttribute("data-accion");
+    if (acc === "cerrar") { cerrarFicha(); return; }
+    if (acc === "poner") { ficha.paso = "poner"; ficha.corrige = false; ficha.quien = ""; ficha.error = ""; }
+    else if (acc === "corregir") { ficha.paso = "poner"; ficha.corrige = true; ficha.quien = e.quien; ficha.minutos = Math.max(1, e.faltan || 1); ficha.error = ""; }
+    else if (acc === "volver") { ficha.paso = ""; ficha.error = ""; }
+    else if (acc === "sacar") {
+      enviarLav({ accion: "sacar", maquina: ficha.id, quien: e.quien || "" }, cerrarFicha);
+      return;
+    } else if (acc === "empezar") {
+      if (!ficha.quien) return;
+      // Si mientras tanto la ha puesto otro, no se le pisa.
+      if (e.estado === "en_marcha" && e.quien !== ficha.quien) { ficha.paso = ""; ficha.error = "La acaba de poner " + e.quien + "."; pintarFicha(); return; }
+      guardar("duracion", ficha.minutos);
+      enviarLav({ accion: "poner", maquina: ficha.id, quien: ficha.quien, programa: "", minutos: ficha.minutos }, cerrarFicha);
+      return;
+    } else if (b.getAttribute("data-quien")) ficha.quien = b.getAttribute("data-quien");
+    else if (b.getAttribute("data-mas")) ficha.minutos = Math.max(1, Math.min(600, ficha.minutos + Number(b.getAttribute("data-mas"))));
+    else if (b.getAttribute("data-min")) ficha.minutos = Number(b.getAttribute("data-min"));
+    pintarFicha();
   }
 
   /* En Node (scripts/probar_panel.js) solo se exportan las funciones, sin pantalla. */
@@ -308,9 +471,16 @@
   setInterval(pintarReloj, 1000);
   cargarTiempo(); setInterval(cargarTiempo, CONFIG.cadaTiempo);
   cargarLiturgia(); setInterval(cargarLiturgia, CONFIG.cadaLiturgia);
+  $("liturgia").addEventListener("click", elegirDia);
+  $("lavadoras").addEventListener("click", function (ev) {
+    var el = ev.target;
+    while (el && el !== this && !(el.getAttribute && el.getAttribute("data-maquina"))) el = el.parentNode;
+    if (el && el !== this && lav.maquinas) abrirFicha(el.getAttribute("data-maquina"));
+  });
+  $("ficha").addEventListener("click", tocarFicha);
   pintarLavadoras(); cargarLavadoras();
   setInterval(cargarLavadoras, CONFIG.cadaLavadoras);
-  setInterval(pintarLavadoras, 15000);   // la cuenta atrás avanza aunque no lleguen datos nuevos
+  setInterval(function () { pintarLavadoras(); if (ficha.id && !ficha.paso) pintarFicha(); }, 15000);   // la cuenta atrás avanza sola
   // Al volver a la pantalla (p. ej. tras bloquear el iPad), todo al día de inmediato.
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) { cargarLavadoras(); cargarTiempo(); cargarLiturgia(); }

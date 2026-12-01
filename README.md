@@ -3,14 +3,20 @@
 Panel de pared para el iPad viejo de la casa (iPad 4, modelo MD513TY/A, **iOS 10.3.3**, no se puede actualizar).
 Dirección: <https://nachobaru.github.io/web_ipad_controlpanel/>
 
-Enseña, sin tocar nada:
+Enseña:
 
 - **Reloj** y fecha.
 - **El tiempo en Oviedo**: ahora, las próximas horas y cuatro días ([Open-Meteo](https://open-meteo.com), sin clave).
 - **Liturgia del día**: la misma hoja que «Hoy» de Seminarium. Manda la que publica el encargado desde
   Liturgia → «Publicar»; si no hay, la de `../app_semiliturgy/hoy.json` (revisada o borrador, y lo avisa).
+  Arriba a la derecha, un botón por día (lunes a sábado) para ver otro día de la semana; a los 2 minutos
+  sin tocar vuelve a hoy.
 - **Lavadoras**: libre, cuánto le queda y de quién es, terminada o «Ropa dentro». Mismas máquinas
   (`../app_seminarium/lavadoras-datos.js`) y misma hoja de Google que el módulo Lavadoras de Seminarium.
+  **Tocando una lavadora** se pone una colada (se elige el nombre, de los de Tareas en
+  `../app_seminarium/tareas-datos.js`, y cuánto dura) o se marca «Ya la he sacado». En marcha, como en
+  Seminarium, solo quien la puso puede darla por acabada o corregirla (botones «Soy …»). El iPad no recuerda
+  quién eres porque lo usa todo el mundo; sí recuerda la última duración. La ventana se cierra sola al minuto.
 
 El botón de arriba a la izquierda (sol/luna) cambia entre modo oscuro y claro; se recuerda en el iPad
 (clave `seminarium.tema`, la misma que Seminarium y Liturgia).
